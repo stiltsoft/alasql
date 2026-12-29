@@ -34,6 +34,10 @@ yy.Require.prototype.toString = function () {
  Attach plug-in for Alasql
  */
 yy.Require.prototype.execute = function (databaseid, params, cb) {
+	// Both paths and plugins are loaded and executed as JavaScript
+	if (alasql.options.disablejsfunc) {
+		throw new Error('REQUIRE is forbidden when option "disablejsfunc" is enabled');
+	}
 	var self = this;
 	var res = 0;
 	var ss = '';

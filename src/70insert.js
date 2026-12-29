@@ -55,7 +55,9 @@ yy.Insert.prototype.compile = function (databaseid) {
 	// Check, if this dirty flag is required
 	var s = '';
 	var sw = '';
-	var s = "db.tables['" + tableid + "'].dirty=true;";
+	var tableidJS = escapeq(tableid);
+	var databaseidJS = escapeq(databaseid);
+	var s = "db.tables['" + tableidJS + "'].dirty=true;";
 	var s3 = 'var a,aa=[],x;';
 
 	var s33;
@@ -93,7 +95,7 @@ yy.Insert.prototype.compile = function (databaseid) {
 
 					//			if(table.xflds[f.name.value].dbtypeid == "INT") rec[f.name.value] = +rec[f.name.value]|0;
 					//			else if(table.xflds[f.name.value].dbtypeid == "FLOAT") rec[f.name.value] = +rec[f.name.value];
-					var q = "'" + col.columnid + "':";
+					var q = "'" + escapeq(col.columnid) + "':";
 					if (table.xcolumns && table.xcolumns[col.columnid]) {
 						if (
 							['INT', 'FLOAT', 'NUMBER', 'MONEY'].indexOf(table.xcolumns[col.columnid].dbtypeid) >=
@@ -120,7 +122,7 @@ yy.Insert.prototype.compile = function (databaseid) {
 				//console.log(74,table);
 				if (Array.isArray(values) && table.columns && table.columns.length > 0) {
 					table.columns.forEach(function (col, idx) {
-						var q = "'" + col.columnid + "':";
+						var q = "'" + escapeq(col.columnid) + "':";
 						//						var val = values[idx].toJS();
 
 						if (['INT', 'FLOAT', 'NUMBER', 'MONEY'].indexOf(col.dbtypeid) >= 0) {
@@ -182,15 +184,16 @@ yy.Insert.prototype.compile = function (databaseid) {
 
 			// If this is a class
 			if (db.tables[tableid].isclass) {
-				s += "db=alasql.databases['" + databaseid + "'];";
-				s += 'a.$class="' + tableid + '";';
+				s += "db=alasql.databases['" + databaseidJS + "'];";
+				s += 'a.$class="' + tableidJS + '";';
 				s += 'a.$id=db.counter++;';
 				s += 'db.objects[a.$id]=a;';
 			}
 			//			s += 'db.tables[\''+tableid+'\'].insert(r);';
 			if (db.tables[tableid].insert) {
-				s += "db=alasql.databases['" + databaseid + "'];";
-				s += "db.tables['" + tableid + "'].insert(a," + (self.orreplace ? 'true' : 'false') + ');';
+				s += "db=alasql.databases['" + databaseidJS + "'];";
+				s +=
+					"db.tables['" + tableidJS + "'].insert(a," + (self.orreplace ? 'true' : 'false') + ');';
 			} else {
 				s += 'aa.push(a);';
 			}
@@ -203,14 +206,14 @@ yy.Insert.prototype.compile = function (databaseid) {
 		} else {
 			s +=
 				"alasql.databases['" +
-				databaseid +
+				databaseidJS +
 				"'].tables['" +
-				tableid +
+				tableidJS +
 				"'].data=" +
 				"alasql.databases['" +
-				databaseid +
+				databaseidJS +
 				"'].tables['" +
-				tableid +
+				tableidJS +
 				"'].data.concat(aa);";
 		}
 
@@ -262,7 +265,8 @@ yy.Insert.prototype.compile = function (databaseid) {
 			};
 		}
 	} else if (this.default) {
-		var insertfns = "db.tables['" + tableid + "'].data.push({" + table.defaultfns + '});return 1;';
+		var insertfns =
+			"db.tables['" + tableidJS + "'].data.push({" + table.defaultfns + '});return 1;';
 		var insertfn = new Function('db,params,alasql', insertfns);
 	} else {
 		throw new Error('Wrong INSERT parameters');

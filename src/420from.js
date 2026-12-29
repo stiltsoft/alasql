@@ -109,7 +109,7 @@ yy.Select.prototype.compileFrom = function (query) {
 				return res;
 			};
 		} else if (tq instanceof yy.ParamValue) {
-			let ps = `var res = alasql.prepareFromData(params['${tq.param}']`;
+			let ps = `var res = alasql.prepareFromData(${propJS('params', tq.param)}`;
 			if (tq.array) ps += ',true';
 			ps += ');if(cb)res=cb(res,idx,query);return res';
 			source.datafn = new Function('query,params,cb,idx,alasql', ps);
@@ -124,7 +124,7 @@ yy.Select.prototype.compileFrom = function (query) {
 			ps += ');if(cb)res=cb(res,idx,query);return res';
 			source.datafn = new Function('query,params,cb,idx,alasql', ps);
 		} else if (tq instanceof yy.VarValue) {
-			let ps = `var res = alasql.prepareFromData(alasql.vars['${tq.variable}']`;
+			let ps = `var res = alasql.prepareFromData(${propJS('alasql.vars', tq.variable)}`;
 			if (tq.array) ps += ',true';
 			ps += ');if(cb)res=cb(res,idx,query);return res';
 			source.datafn = new Function('query,params,cb,idx,alasql', ps);

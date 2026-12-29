@@ -130,7 +130,7 @@ yy.Select.prototype.compileJoins = function (query) {
 				srcwherefn: returnTrue,
 			};
 			const jnparam = jn.param.param;
-			ps = "let res=alasql.prepareFromData(params['" + jnparam + "']";
+			ps = 'let res=alasql.prepareFromData(' + propJS('params', jnparam);
 			if (jn.array) ps += ',true';
 			ps += '); if(cb) res=cb(res, idx, query); return res';
 
@@ -144,7 +144,7 @@ yy.Select.prototype.compileJoins = function (query) {
 				srcwherefns: '', // for optimization
 				srcwherefn: returnTrue,
 			};
-			ps = "let res=alasql.prepareFromData(alasql.vars['" + jn.variable + "']";
+			ps = 'let res=alasql.prepareFromData(' + propJS('alasql.vars', jn.variable);
 			if (jn.array) ps += ', true';
 			ps += '); if(cb)res=cb(res, idx, query);return res';
 
@@ -182,7 +182,8 @@ yy.Select.prototype.compileJoins = function (query) {
 			query.aliases[source.alias] = {type: 'funcvalue'};
 		}
 
-		const alias = source.alias;
+		// Escaped the same way as in Column.toJS(), as it is compared with the generated code
+		const alias = escapeq(source.alias);
 
 		// Test NATURAL-JOIN
 		if (jn.natural) {
@@ -212,13 +213,13 @@ yy.Select.prototype.compileJoins = function (query) {
 		if (jn.using) {
 			const prevSource = query.sources[query.sources.length - 1];
 			source.onleftfns = jn.using
-				.map(col => "p['" + (prevSource.alias || prevSource.tableid) + "']['" + col.columnid + "']")
+				.map(col => propJS(propJS('p', prevSource.alias || prevSource.tableid), col.columnid))
 				.join('+"`"+');
 
 			source.onleftfn = new Function('p,params,alasql', 'let y;return ' + source.onleftfns);
 
 			source.onrightfns = jn.using
-				.map(col => "p['" + (source.alias || source.tableid) + "']['" + col.columnid + "']")
+				.map(col => propJS(propJS('p', source.alias || source.tableid), col.columnid))
 				.join('+"`"+');
 			source.onrightfn = new Function('p,params,alasql', 'let y;return ' + source.onrightfns);
 			source.optimization = 'ix';

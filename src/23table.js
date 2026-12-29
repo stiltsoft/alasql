@@ -13,7 +13,7 @@ var Table = (alasql.Table = function (params) {
 
 	// Step 2: Columns
 	this.columns = [];
-	this.xcolumns = {};
+	this.xcolumns = Object.create(null);
 
 	// Step 3: indices
 	this.inddefs = {};
@@ -62,7 +62,7 @@ var Table = (alasql.Table = function (params) {
 
 Table.prototype.indexColumns = function () {
 	var self = this;
-	self.xcolumns = {};
+	self.xcolumns = Object.create(null);
 	self.columns.forEach(function (col) {
 		self.xcolumns[col.columnid] = col;
 	});

@@ -19,7 +19,90 @@ var UNSAFE_FUNCTION_PROPS = (utils.UNSAFE_FUNCTION_PROPS = [
 	'bind',
 	'prototype',
 	'__proto__',
+	'__defineGetter__',
+	'__defineSetter__',
+	'__lookupGetter__',
+	'__lookupSetter__',
 ]);
+
+/**
+  Names which resolve to something on any object through the prototype chain
+  */
+var isUnsafeProp = function (name) {
+	return UNSAFE_FUNCTION_PROPS.indexOf(String(name)) !== -1 || String(name) in Object.prototype;
+};
+
+/**
+  Generate JS code reading a property, which name is known at compile time.
+  Unsafe names are read as own non-function properties only, so a column named `constructor`
+  works, but gives no access to Object and Function. The code has no reference to `alasql`,
+  as it is also used in isolated scopes (e.g. CHECK)
+  @param {string} objJS JS code of the object
+  @param {string} name Property name, not escaped
+  @return {string} JS code
+  */
+var propJS = function (objJS, name) {
+	const key = `'${escapeq(name)}'`;
+	if (!isUnsafeProp(name)) {
+		return `${objJS}[${key}]`;
+	}
+	return `(function(o){var v=o!=null&&Object.prototype.hasOwnProperty.call(o,${key})?o[${key}]:undefined;return typeof v==="function"?undefined:v;})(${objJS})`;
+};
+
+/**
+  The same as propJS(), but reads the property at run time
+  */
+var readProp = function (obj, name) {
+	if (!isUnsafeProp(name)) {
+		return obj[name];
+	}
+	const value = Object.prototype.hasOwnProperty.call(obj, name) ? obj[name] : undefined;
+	return typeof value === 'function' ? undefined : value;
+};
+
+/**
+  Functions and prototype objects (Object.prototype etc.) are shared by the whole
+  application, so SQL must never write to them
+  */
+var assertWritable = function (obj) {
+	if (
+		typeof obj === 'function' ||
+		(obj != null &&
+			Object.prototype.hasOwnProperty.call(obj, 'constructor') &&
+			typeof obj.constructor === 'function' &&
+			obj.constructor.prototype === obj)
+	) {
+		throw new Error('Modification of functions and prototypes is forbidden');
+	}
+};
+
+/**
+  Set a nested property: obj[keys[0]][keys[1]]... = value
+  @param {object} obj Root object
+  @param {Array} keys Path, calculated keys may be of any type
+  @param {any} value New value
+  */
+var writeProp = function (obj, keys, value) {
+	// A key is converted only once, so the checked name is the one which is used
+	const names = keys.map(key => (typeof key === 'number' ? key : String(key)));
+	const last = names.pop();
+	names.forEach(name => {
+		const next = readProp(obj, name);
+		if (next === undefined && isUnsafeProp(name)) {
+			throw new Error(`Access to dangerous property "${name}" is forbidden`);
+		}
+		obj = next;
+	});
+	if (last === '__proto__') {
+		throw new Error(`Access to dangerous property "${last}" is forbidden`);
+	}
+	if (obj == null) {
+		throw new TypeError(`Cannot set property "${last}" of ${obj}`);
+	}
+	assertWritable(obj);
+	// Like an assignment in non-strict mode: writing to a string or a frozen object is ignored
+	Reflect.set(Object(obj), last, value);
+};
 
 utils.getUserFunction = function (funcid) {
 	if (Object.prototype.hasOwnProperty.call(alasql.fn, funcid)) {

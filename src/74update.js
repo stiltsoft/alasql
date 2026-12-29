@@ -56,7 +56,7 @@ yy.Update.prototype.compile = function (databaseid) {
 	var s = alasql.databases[databaseid].tables[tableid].onupdatefns || '';
 	s += ';';
 	this.columns.forEach(function (col) {
-		s += "r['" + col.column.columnid + "']=" + col.expression.toJS('r', '') + ';';
+		s += "r['" + escapeq(col.column.columnid) + "']=" + col.expression.toJS('r', '') + ';';
 	});
 	// console.log(423623, s);
 	var assignfn = new Function('r,params,alasql', 'var y;' + s);

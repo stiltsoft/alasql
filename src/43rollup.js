@@ -7,6 +7,12 @@
 */
 
 /**
+ Serialize a grouping column: escaped name and its JS code.
+ Must stay a string, as groups are compared by value in arrayUnion() and arrayDiff()
+ */
+const groupEntry = (nick, js) => JSON.stringify([nick, js]);
+
+/**
  Calculate ROLLUP() combination
  */
 
@@ -22,14 +28,13 @@ const rollup = (a, query) => {
 			if (a[i] instanceof yy.Column) {
 				a[i].nick = escapeq(a[i].columnid);
 				query.groupColumns[escapeq(a[i].columnid)] = a[i].nick;
-				aaa = `${a[i].nick}\t${a[i].toJS('p', query.sources[0].alias, query.defcols)}`;
+				aaa = groupEntry(a[i].nick, a[i].toJS('p', query.sources[0].alias, query.defcols));
 			} else {
 				query.groupColumns[escapeq(a[i].toString())] = escapeq(a[i].toString());
-				aaa = `${escapeq(a[i].toString())}\t${a[i].toJS(
-					'p',
-					query.sources[0].alias,
-					query.defcols
-				)}`;
+				aaa = groupEntry(
+					escapeq(a[i].toString()),
+					a[i].toJS('p', query.sources[0].alias, query.defcols)
+				);
 			}
 
 			if (mask & (1 << i)) ss.push(aaa);
@@ -89,20 +94,20 @@ const cartes = (a1, a2) => {
 		let res = [[]];
 		for (let t = 0; t < gv.length; t++) {
 			if (gv[t] instanceof yy.Column) {
-				gv[t].nick = gv[t].nick ? escapeq(gv[t].nick) : escapeq(gv[t].columnid);
+				// An existing nick is already escaped
+				gv[t].nick = gv[t].nick || escapeq(gv[t].columnid);
 				query.groupColumns[gv[t].nick] = gv[t].nick;
 				res = res.map(r =>
-					r.concat(`${gv[t].nick}\t${gv[t].toJS('p', query.sources[0].alias, query.defcols)}`)
+					r.concat(groupEntry(gv[t].nick, gv[t].toJS('p', query.sources[0].alias, query.defcols)))
 				);
 			} else if (gv[t] instanceof yy.FuncValue) {
 				query.groupColumns[escapeq(gv[t].toString())] = escapeq(gv[t].toString());
 				res = res.map(r =>
 					r.concat(
-						`${escapeq(gv[t].toString())}\t${gv[t].toJS(
-							'p',
-							query.sources[0].alias,
-							query.defcols
-						)}`
+						groupEntry(
+							escapeq(gv[t].toString()),
+							gv[t].toJS('p', query.sources[0].alias, query.defcols)
+						)
 					)
 				);
 			} else if (gv[t] instanceof yy.GroupExpression) {
@@ -111,15 +116,14 @@ const cartes = (a1, a2) => {
 				else if (gv[t].type == 'GROUPING SETS') res = cartes(res, groupingsets(gv[t].group, query));
 				else throw new Error('Unknown grouping function');
 			} else if (gv[t] === '') {
-				res = [['1\t1']];
+				res = [[groupEntry('1', '1')]];
 			} else {
 				res = res.map(r =>
 					r.concat(
-						`${escapeq(gv[t].toString())}\t${gv[t].toJS(
-							'p',
-							query.sources[0].alias,
-							query.defcols
-						)}`
+						groupEntry(
+							escapeq(gv[t].toString()),
+							gv[t].toJS('p', query.sources[0].alias, query.defcols)
+						)
 					)
 				);
 			}
@@ -129,15 +133,17 @@ const cartes = (a1, a2) => {
 
 	if (gv instanceof yy.FuncValue) {
 		query.groupColumns[escapeq(gv.toString())] = escapeq(gv.toString());
-		return [`${gv.toString()}\t${gv.toJS('p', query.sources[0].alias, query.defcols)}`];
+		return [
+			groupEntry(escapeq(gv.toString()), gv.toJS('p', query.sources[0].alias, query.defcols)),
+		];
 	}
 
 	if (gv instanceof yy.Column) {
 		gv.nick = escapeq(gv.columnid);
 		query.groupColumns[gv.nick] = gv.nick;
-		return [`${gv.nick}\t${gv.toJS('p', query.sources[0].alias, query.defcols)}`];
+		return [groupEntry(gv.nick, gv.toJS('p', query.sources[0].alias, query.defcols))];
 	}
 
 	query.groupColumns[escapeq(gv.toString())] = escapeq(gv.toString());
-	return [`${escapeq(gv.toString())}\t${gv.toJS('p', query.sources[0].alias, query.defcols)}`];
+	return [groupEntry(escapeq(gv.toString()), gv.toJS('p', query.sources[0].alias, query.defcols))];
 }

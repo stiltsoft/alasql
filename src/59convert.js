@@ -24,7 +24,7 @@ yy.Convert.prototype.toString = function () {
 };
 yy.Convert.prototype.toJS = function (context, tableid, defcols) {
 	return `alasql.stdfn.CONVERT(${this.expression.toJS(context, tableid, defcols)}, {
-        dbtypeid: "${this.dbtypeid}",
+        dbtypeid: ${JSON.stringify(this.dbtypeid)},
         dbsize: ${this.dbsize},
         dbprecision: ${this.dbprecision},
         style: ${this.style}
