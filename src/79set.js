@@ -22,6 +22,10 @@ yy.SetVariable.prototype.execute = function (databaseid, params, cb) {
 		let val = this.value;
 		if (val === 'ON') val = true;
 		else if (val === 'OFF') val = false;
+		// Protection enabled by the host application must not be disabled from SQL
+		if (this.variable === 'disablejsfunc' && alasql.options.disablejsfunc && !val) {
+			throw new Error('Option "disablejsfunc" can not be disabled from SQL');
+		}
 		alasql.options[this.variable] = val;
 	} else if (this.expression) {
 		if (this.exists) {
@@ -48,32 +52,13 @@ yy.SetVariable.prototype.execute = function (databaseid, params, cb) {
 			res = alasql.stdfn.CONVERT(res, alasql.declares[this.variable]);
 		}
 
-		if (this.props && this.props.length > 0) {
-			let fs;
-			if (this.method === '@') {
-				fs = `alasql.vars['${this.variable}']`;
-			} else {
-				fs = `params['${this.variable}']`;
-			}
-			this.props.forEach(prop => {
-				if (typeof prop === 'string') {
-					fs += `['${prop}']`;
-				} else if (typeof prop === 'number') {
-					fs += `[${prop}]`;
-				} else {
-					// Assuming prop.toJS() is a method that converts prop to a JavaScript expression.
-					fs += `[${prop.toJS()}]`;
-				}
-			});
-
-			new Function('value, params, alasql', `${fs} = value`)(res, params, alasql);
-		} else {
-			if (this.method === '@') {
-				alasql.vars[this.variable] = res;
-			} else {
-				params[this.variable] = res;
-			}
-		}
+		// The path is written without code generation, so SQL can not reach prototypes and functions
+		const keys = (this.props || []).map(prop =>
+			typeof prop === 'object'
+				? new Function('params, alasql', 'var y;return ' + prop.toJS())(params, alasql)
+				: prop
+		);
+		writeProp(this.method === '@' ? alasql.vars : params, [this.variable, ...keys], res);
 	}
 
 	let result = 1;

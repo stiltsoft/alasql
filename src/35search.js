@@ -61,7 +61,7 @@ yy.Search = class Search {
 					return processSelector(selectors,sidx+1,val);
 					//selectors.shift();
 				} else if(selectors.length > 0 && selectors[0].srchid == 'AT') {
-					val = alasql.vars[selectors[0].args[0]];
+					val = readProp(alasql.vars, selectors[0].args[0]);
 					return processSelector(selectors,sidx+1,val);
 					//selectors.shift();
 				} else if(selectors.length > 0 && selectors[0].srchid == 'CLASS') {
@@ -732,11 +732,11 @@ alasql.srch = {
 				typeof val !== 'object' ||
 				val === null ||
 				typeof args !== 'object' ||
-				typeof val[args[0]] === 'undefined'
+				typeof readProp(val, args[0]) === 'undefined'
 			) {
 				return {status: -1, values: []};
 			} else {
-				return {status: 1, values: [val[args[0]]]};
+				return {status: 1, values: [readProp(val, args[0])]};
 			}
 		}
 	},
@@ -746,11 +746,11 @@ alasql.srch = {
 			typeof val !== 'object' ||
 			val === null ||
 			typeof args !== 'object' ||
-			typeof val[args[0]] === 'undefined'
+			typeof readProp(val, args[0]) === 'undefined'
 		) {
 			return {status: 1, values: [undefined]};
 		} else {
-			return {status: 1, values: [val[args[0]]]};
+			return {status: 1, values: [readProp(val, args[0])]};
 		}
 	},
 
@@ -1018,7 +1018,7 @@ alasql.srch = {
 
 	// Transform expression
 	AT(val, args) {
-		var v = alasql.vars[args[0]];
+		var v = readProp(alasql.vars, args[0]);
 		return {status: 1, values: [v]};
 	},
 

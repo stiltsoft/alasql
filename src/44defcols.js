@@ -8,7 +8,9 @@
 
 yy.Select.prototype.compileDefCols = function (query, databaseid) {
 	//	console.log('defcols');
-	var defcols = {'.': {}};
+	// No prototype: column names like `constructor` must not be found until they are defined
+	var defcols = Object.create(null);
+	defcols['.'] = {};
 	if (this.from) {
 		this.from.forEach(function (fr) {
 			defcols['.'][fr.as || fr.tableid] = true;

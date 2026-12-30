@@ -38,8 +38,7 @@ yy.Select.prototype.compileGroup = function (query) {
 
 		// Array with group columns from record
 		var rg = agroup.map(function (col2) {
-			var columnid = col2.split('\t')[0];
-			var coljs = col2.split('\t')[1];
+			var [columnid, coljs] = JSON.parse(col2);
 			// Check, if aggregator exists but GROUP BY is not exists
 			if (columnid === '') {
 				return '1'; // Create fictive grouping column for fictive GROUP BY
@@ -58,8 +57,7 @@ yy.Select.prototype.compileGroup = function (query) {
 		s += '] = {';
 		s += agroup
 			.map(function (col2) {
-				var columnid = col2.split('\t')[0];
-				var coljs = col2.split('\t')[1];
+				var [columnid, coljs] = JSON.parse(col2);
 
 				if (columnid === '') {
 					return '';
@@ -71,7 +69,7 @@ yy.Select.prototype.compileGroup = function (query) {
 
 		s += neggroup
 			.map(function (col2) {
-				var columnid = col2.split('\t')[0];
+				var [columnid] = JSON.parse(col2);
 				return "'" + columnid + "':null,";
 			})
 			.join('');
@@ -79,7 +77,8 @@ yy.Select.prototype.compileGroup = function (query) {
 			aft2 = '';
 
 		if (typeof query.groupStar !== 'undefined') {
-			aft2 += "for(var f in p['" + query.groupStar + "']) {g[f]=p['" + query.groupStar + "'][f];};";
+			const groupStar = escapeq(query.groupStar);
+			aft2 += "for(var f in p['" + groupStar + "']) {g[f]=p['" + groupStar + "'][f];};";
 		}
 
 		s += query.selectGroup

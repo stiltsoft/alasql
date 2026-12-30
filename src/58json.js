@@ -43,9 +43,17 @@ const JSONtoString = (alasql.utils.JSONtoString = function (obj) {
 	}
 });
 
+// Values keep escape sequences written in SQL (e.g. {separator:"\t"}), so only escape
+// what can terminate the JS string: bare quotes, line breaks and a trailing backslash
+function quoteJSONString(s) {
+	return (
+		'"' + s.replace(/\\[\s\S]|[\\"\n\r\u2028\u2029]/g, m => (m.length === 2 ? m : escapeq(m))) + '"'
+	);
+}
+
 function JSONtoJS(obj, context, tableid, defcols) {
 	var s = '';
-	if (typeof obj == 'string') s = '"' + obj + '"';
+	if (typeof obj == 'string') s = quoteJSONString(obj);
 	else if (typeof obj == 'number') s = '(' + obj + ')';
 	else if (typeof obj == 'boolean') s = obj;
 	else if (typeof obj === 'object') {
@@ -54,7 +62,7 @@ function JSONtoJS(obj, context, tableid, defcols) {
 		} else if (!obj.toJS || obj instanceof yy.Json) {
 			let ss = [];
 			for (const k in obj) {
-				let keyStr = typeof k === 'string' ? `"${k}"` : k.toString();
+				let keyStr = quoteJSONString(k);
 				let valueStr = JSONtoJS(obj[k], context, tableid, defcols);
 				ss.push(`${keyStr}:${valueStr}`);
 			}

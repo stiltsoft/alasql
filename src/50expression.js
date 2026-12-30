@@ -300,6 +300,20 @@
 				return ref(_this.right);
 			};
 
+			// Self-contained read (no `alasql` ref) so it works in isolated new Function scopes (e.g. CHECK, ORDER BY)
+			const denyListJS = JSON.stringify(alasql.utils.UNSAFE_FUNCTION_PROPS);
+			const derefJS = function (ljs, keyJS) {
+				return (
+					'(function(o,k){if(' +
+					denyListJS +
+					'.indexOf(k)!==-1)return null;var v=o[k];return typeof v==="function"?null:v;})(' +
+					ljs +
+					',' +
+					keyJS +
+					')'
+				);
+			};
+
 			if (this.op === '=') {
 				op = '===';
 			} else if (this.op === '<>') {
@@ -310,24 +324,10 @@
 				// Expression to prevent error if object is empty (#344)
 				const ljs = `(${leftJS()} || {})`;
 
-				// Self-contained read (no `alasql` ref) so it works in isolated new Function scopes (e.g. CHECK, ORDER BY)
-				const denyListJS = JSON.stringify(alasql.utils.UNSAFE_FUNCTION_PROPS);
-				const derefJS = function (keyJS) {
-					return (
-						'(function(o,k){if(' +
-						denyListJS +
-						'.indexOf(k)!==-1)return null;var v=o[k];return typeof v==="function"?null:v;})(' +
-						ljs +
-						',' +
-						keyJS +
-						')'
-					);
-				};
-
 				if (typeof this.right === 'string') {
-					s = derefJS(`"${escapeq(this.right)}"`);
+					s = derefJS(ljs, `"${escapeq(this.right)}"`);
 				} else if (typeof this.right === 'number') {
-					s = derefJS(String(this.right));
+					s = derefJS(ljs, String(this.right));
 				} else if (this.right instanceof yy.FuncValue) {
 					if (alasql.utils.UNSAFE_FUNCTION_PROPS.indexOf(this.right.funcid) !== -1) {
 						throw new Error(`Access to dangerous property "${this.right.funcid}" is forbidden`);
@@ -337,13 +337,28 @@
 					if (this.right.args && this.right.args.length > 0) {
 						ss = this.right.args.map(ref);
 					}
-					s = `${ljs}[${JSON.stringify(this.right.funcid)}](${ss.join(',')})`;
+					const funcJS = JSON.stringify(this.right.funcid);
+					// Methods are called on data only: never on functions and never Function itself,
+					// whichever way it was obtained
+					const receiverJS =
+						'(function(o){var f=o[' +
+						funcJS +
+						'],F=(function(){}).constructor;if(typeof o==="function"||(typeof f==="function"&&(f===F||Object.getPrototypeOf(f)===F)))throw new Error("Access to dangerous function is forbidden");if(typeof f!=="function")throw new TypeError(' +
+						JSON.stringify(this.right.funcid + ' is not a function') +
+						');return o;})(' +
+						ljs +
+						')';
+					s = `${receiverJS}[${funcJS}](${ss.join(',')})`;
 				} else {
-					s = derefJS(rightJS());
+					// Convert a calculated key only once, so the checked name is the one which is used
+					s = derefJS(ljs, `(function(k){return typeof k==="number"?k:String(k);})(${rightJS()})`);
 				}
 			} else if (this.op === '!') {
 				if (typeof this.right === 'string') {
-					s = `alasql.databases[alasql.useid].objects[${leftJS()}]["${this.right}"]`;
+					s = derefJS(
+						`alasql.databases[alasql.useid].objects[${leftJS()}]`,
+						JSON.stringify(this.right)
+					);
 				}
 				// TODO - add other cases
 			} else if (this.op === 'IS') {
@@ -397,7 +412,7 @@
 						const allValues = this.right.map(value => value.value);
 						const allValuesStr = allValues.join(',');
 						alasql.sets[allValuesStr] = alasql.sets[allValuesStr] || new Set(allValues);
-						s = `alasql.sets["${allValuesStr}"].has(alasql.utils.getValueOf(${leftJS()}))`;
+						s = `alasql.sets[${JSON.stringify(allValuesStr)}].has(alasql.utils.getValueOf(${leftJS()}))`;
 					}
 				} else {
 					s = `(${rightJS()}.indexOf(${leftJS()}) > -1)`;
@@ -419,7 +434,7 @@
 						const allValues = this.right.map(value => value.value);
 						const allValuesStr = allValues.join(',');
 						alasql.sets[allValuesStr] = alasql.sets[allValuesStr] || new Set(allValues);
-						s = `!alasql.sets["${allValuesStr}"].has(alasql.utils.getValueOf(${leftJS()}))`;
+						s = `!alasql.sets[${JSON.stringify(allValuesStr)}].has(alasql.utils.getValueOf(${leftJS()}))`;
 					}
 				} else {
 					s = `(${rightJS()}.indexOf(${leftJS()}) === -1)`;
@@ -509,7 +524,7 @@
 		}
 
 		toJS() {
-			return "alasql.vars['" + escapeq(this.variable) + "']";
+			return propJS('alasql.vars', this.variable);
 		}
 	}
 
@@ -636,7 +651,7 @@
 
 		toJS() {
 			if (typeof this.param === 'string') {
-				return "params['" + this.param + "']";
+				return propJS('params', this.param);
 			}
 
 			return 'params[' + this.param + ']';
@@ -692,7 +707,7 @@
 
 		toJS(context, tableid, defcols) {
 			if (this.right instanceof Column && this.op === '#') {
-				return `(alasql.databases[alasql.useid].objects['${this.right.columnid}'])`;
+				return `(${propJS('alasql.databases[alasql.useid].objects', this.right.columnid)})`;
 			}
 
 			const rightJS = this.right.toJS(context, tableid, defcols);
@@ -735,22 +750,23 @@
 		toJS(context, tableid, defcols) {
 			if (!this.tableid && tableid === '' && !defcols) {
 				return this.columnid !== '_'
-					? `${context}['${this.columnid}']`
+					? propJS(context, this.columnid)
 					: context === 'g'
-					? "g['_']"
-					: context;
+						? "g['_']"
+						: context;
 			}
 
 			if (context === 'g') {
-				return `g['${this.nick}']`;
+				// nick is already escaped, unsafe names have nothing to escape
+				return isUnsafeProp(this.nick) ? propJS('g', this.nick) : `g['${this.nick}']`;
 			}
 
 			if (this.tableid) {
 				return this.columnid !== '_'
-					? `${context}['${this.tableid}']['${this.columnid}']`
+					? propJS(propJS(context, this.tableid), this.columnid)
 					: context === 'g'
-					? "g['_']"
-					: `${context}['${this.tableid}']`;
+						? "g['_']"
+						: propJS(context, this.tableid);
 			}
 
 			if (defcols) {
@@ -761,22 +777,22 @@
 					);
 				} else if (tbid) {
 					return this.columnid !== '_'
-						? `${context}['${tbid}']['${this.columnid}']`
-						: `${context}['${tbid}']`;
+						? propJS(propJS(context, tbid), this.columnid)
+						: propJS(context, tbid);
 				} else {
 					return this.columnid !== '_'
-						? `${context}['${this.tableid || tableid}']['${this.columnid}']`
-						: `${context}['${this.tableid || tableid}']`;
+						? propJS(propJS(context, this.tableid || tableid), this.columnid)
+						: propJS(context, this.tableid || tableid);
 				}
 			}
 
 			if (tableid === -1) {
-				return `${context}['${this.columnid}']`;
+				return propJS(context, this.columnid);
 			}
 
 			return this.columnid !== '_'
-				? `${context}['${this.tableid || tableid}']['${this.columnid}']`
-				: `${context}['${this.tableid || tableid}']`;
+				? propJS(propJS(context, this.tableid || tableid), this.columnid)
+				: propJS(context, this.tableid || tableid);
 		}
 	}
 

@@ -13,7 +13,7 @@
 function compileSelectStar(query, aliases, joinstar) {
 	var sp = '',
 		ss = [],
-		columnIds = {};
+		columnIds = Object.create(null);
 
 	aliases.forEach(function (alias) {
 		// console.log(query.aliases[alias]);
@@ -43,31 +43,35 @@ function compileSelectStar(query, aliases, joinstar) {
 
 		// Check if this is a Table or other
 		if (joinstar && alasql.options.joinstar == 'json') {
-			sp += "r['" + alias + "']={};";
+			sp += "r['" + escapeq(alias) + "']={};";
 		}
 
 		if (columns && columns.length > 0) {
 			columns.forEach(function (tcol) {
 				const escapedColumnId = escapeq(tcol.columnid);
+				const escapedAlias = escapeq(alias);
 
 				if (joinstar && alasql.options.joinstar == 'underscore') {
 					ss.push(
-						"'" + alias + '_' + escapedColumnId + "':p['" + alias + "']['" + escapedColumnId + "']"
+						"'" +
+							escapedAlias +
+							'_' +
+							escapedColumnId +
+							"':" +
+							propJS(propJS('p', alias), tcol.columnid)
 					);
 				} else if (joinstar && alasql.options.joinstar == 'json') {
 					//				ss.push('\''+alias+'_'+tcol.columnid+'\':p[\''+alias+'\'][\''+tcol.columnid+'\']');
 					sp +=
 						"r['" +
-						alias +
+						escapedAlias +
 						"']['" +
 						escapedColumnId +
-						"']=p['" +
-						alias +
-						"']['" +
-						escapedColumnId +
-						"'];";
+						"']=" +
+						propJS(propJS('p', alias), tcol.columnid) +
+						';';
 				} else {
-					var value = "p['" + alias + "']['" + escapedColumnId + "']";
+					var value = propJS(propJS('p', alias), tcol.columnid);
 					if (!columnIds[tcol.columnid]) {
 						var key = "'" + escapedColumnId + "':";
 						ss.push(key + value);
@@ -103,7 +107,7 @@ function compileSelectStar(query, aliases, joinstar) {
 			//					console.log(60,alias,columns);
 
 			// if column not exist, then copy all
-			sp += 'var w=p["' + alias + '"];for(var k in w){r[k]=w[k]};';
+			sp += 'var w=' + propJS('p', alias) + ';for(var k in w){r[k]=w[k]};';
 			//console.log(777, sp);
 			query.dirtyColumns = true;
 		}
@@ -117,7 +121,7 @@ function compileSelectStar(query, aliases, joinstar) {
 yy.Select.prototype.compileSelect1 = function (query, params) {
 	var self = this;
 	query.columns = [];
-	query.xcolumns = {};
+	query.xcolumns = Object.create(null);
 	query.selectColumns = {};
 	query.dirtyColumns = false;
 	var s = 'var r={';
@@ -131,7 +135,11 @@ yy.Select.prototype.compileSelect1 = function (query, params) {
 			if (col.columnid === '*') {
 				if (col.func) {
 					sp +=
-						"r=params['" + col.param + "'](p['" + query.sources[0].alias + "'],p,params,alasql);";
+						"r=params['" +
+						escapeq(col.param) +
+						"'](p['" +
+						escapeq(query.sources[0].alias) +
+						"'],p,params,alasql);";
 				} else if (col.tableid) {
 					//Copy all
 					var ret = compileSelectStar(query, [col.tableid], false);
@@ -183,39 +191,36 @@ yy.Select.prototype.compileSelect1 = function (query, params) {
 						if (isMultisheetParam) {
 							sp =
 								'var r={};var w=p["' +
-								tbid +
+								escapeq(tbid) +
 								'"];' +
 								'var cols=[' +
 								self.columns
 									.map(function (col) {
-										return "'" + col.columnid + "'";
+										return "'" + escapeq(col.columnid) + "'";
 									})
 									.join(',') +
 								'];var colas=[' +
 								self.columns
 									.map(function (col) {
-										return "'" + (col.as || col.columnid) + "'";
+										return "'" + escapeq(col.as || col.columnid) + "'";
 									})
 									.join(',') +
 								'];' +
 								"for (var i=0;i<Object.keys(p['" +
-								tbid +
+								escapeq(tbid) +
 								"']).length;i++)" +
 								' for(var k=0;k<cols.length;k++){if (!r.hasOwnProperty(i)) r[i]={}; r[i][colas[k]]=w[i][cols[k]];}';
 						} else {
 							ss.push(
 								"'" +
 									escapeq(col.as || col.columnid) +
-									"':p['" +
-									tbid +
-									"']['" +
-									col.columnid +
-									"']"
+									"':" +
+									propJS(propJS('p', tbid), col.columnid)
 							);
 						}
 					}
 				} else {
-					ss.push("'" + escapeq(col.as || col.columnid) + "':p['" + tbid + "']");
+					ss.push("'" + escapeq(col.as || col.columnid) + "':" + propJS('p', tbid));
 				}
 				query.selectColumns[escapeq(col.as || col.columnid)] = true;
 
@@ -354,9 +359,9 @@ yy.Select.prototype.compileSelect2 = function (query, params) {
 		this.orderColumns.forEach(function (v, idx) {
 			var key = '$$$' + idx;
 			if (v instanceof yy.Column && query.xcolumns[v.columnid]) {
-				s += "r['" + key + "']=r['" + v.columnid + "'];";
+				s += "r['" + key + "']=" + propJS('r', v.columnid) + ';';
 			} else if (v instanceof yy.ParamValue && query.xcolumns[params[v.param]]) {
-				s += "r['" + key + "']=r['" + params[v.param] + "'];";
+				s += "r['" + key + "']=" + propJS('r', params[v.param]) + ';';
 			} else {
 				s += "r['" + key + "']=" + v.toJS('p', query.defaultTableid, query.defcols) + ';';
 			}
@@ -439,7 +444,8 @@ yy.Select.prototype.compileSelectGroup1 = function (query) {
 			var colas = col.as;
 			if (colas === undefined) {
 				if (col instanceof yy.Column) {
-					colas = escapeq(col.columnid);
+					// Not escaped, as it is escaped below
+					colas = col.columnid;
 				} else {
 					colas = col.nick;
 				}
@@ -513,7 +519,8 @@ yy.Select.prototype.compileSelectGroup2 = function (query) {
 	self.columns.forEach(function (col) {
 		//			 console.log(col);
 		if (query.ingroup.indexOf(col.nick) > -1) {
-			s += "r['" + (col.as || col.nick) + "']=g['" + col.nick + "'];";
+			// col.nick is already escaped
+			s += "r['" + (col.as ? escapeq(col.as) : col.nick) + "']=g['" + col.nick + "'];";
 		}
 	});
 
@@ -523,7 +530,7 @@ yy.Select.prototype.compileSelectGroup2 = function (query) {
 			var key = '$$$' + idx;
 			//			console.log(427,v,query.groupColumns,query.xgroupColumns);
 			if (v instanceof yy.Column && query.groupColumns[v.columnid]) {
-				s += "r['" + key + "']=r['" + v.columnid + "'];";
+				s += "r['" + key + "']=" + propJS('r', v.columnid) + ';';
 			} else {
 				s += "r['" + key + "']=" + v.toJS('g', '') + ';';
 			}
